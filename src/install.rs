@@ -89,7 +89,7 @@ pub fn install(mut args: &[&str]) -> io::Result<()> {
                 force = true;
                 args = rest;
             }
-            _ => return Err(io::Error::other("Opciones de instalación incorrectas")),
+            _ => return Err(io::Error::other("Invalid install options")),
         }
     }
     let config = serde_json::to_string_pretty(&config()?)?;
@@ -100,7 +100,7 @@ pub fn install(mut args: &[&str]) -> io::Result<()> {
     let home = env::home()?;
     let root = home.join(PLUGIN);
     if root.is_symlink() || root.join("rules").is_symlink() {
-        return Err(io::Error::other("Directorio del plugin enlazado"));
+        return Err(io::Error::other("Plugin directory is a symlink"));
     }
     let files = [
         ("plugin.json", include_str!("../assets/agy/plugin.json")),
@@ -118,7 +118,7 @@ pub fn install(mut args: &[&str]) -> io::Result<()> {
             .is_none_or(|v| v["name"] != "termuxrun")
     {
         return Err(io::Error::other(
-            "Directorio ajeno o incompleto. Revísalo antes de usar --force",
+            "Unknown or incomplete plugin directory. Inspect it before using --force",
         ));
     }
     fs::create_dir_all(root.join("rules"))?;
@@ -131,9 +131,9 @@ pub fn install(mut args: &[&str]) -> io::Result<()> {
         || !std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("termuxrun").is_file())
     {
-        eprintln!("Usa termuxrun install --bashrc para actualizar PATH.");
+        eprintln!("Run `termuxrun install --bashrc` to update PATH.");
     }
-    println!("Plugin instalado en {}", root.display());
+    println!("Plugin installed in {}", root.display());
     Ok(())
 }
 pub fn uninstall() -> io::Result<()> {
@@ -145,7 +145,7 @@ pub fn uninstall() -> io::Result<()> {
         || serde_json::from_str::<Value>(&fs::read_to_string(dir.join("plugin.json"))?)?["name"]
             != "termuxrun"
     {
-        return Err(io::Error::other("Plugin no reconocido"));
+        return Err(io::Error::other("Unrecognized plugin directory"));
     }
     fs::remove_dir_all(dir)
 }
@@ -158,7 +158,7 @@ pub fn doctor() -> io::Result<()> {
     let lib = p.as_ref().map(|p| format!("{p}/lib/libtermux-exec.so"));
     let preload = lib.as_ref().is_some_and(|s| Path::new(s).is_file());
     println!(
-        "Termux={} PREFIX={p:?} {} bits\nLinker={ld:?}\nlibtermux-exec={lib:?} presente={preload}\nShell={} ELF={}\nPlugin={} ~/.local/bin en PATH={}",
+        "Termux={} PREFIX={p:?} {}-bit\nLinker={ld:?}\nlibtermux-exec={lib:?} present={preload}\nShell={} ELF={}\nPlugin={} ~/.local/bin in PATH={}",
         p.is_some(),
         usize::BITS,
         sh.display(),
@@ -195,7 +195,7 @@ pub fn doctor() -> io::Result<()> {
         || (p.is_some() && (!env::elf(&sh) || ld.is_none() || !preload))
     {
         return Err(io::Error::other(format!(
-            "Diagnóstico fallido. {}",
+            "Doctor check failed. {}",
             String::from_utf8_lossy(&out.stderr)
         )));
     }

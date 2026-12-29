@@ -2,8 +2,8 @@
 name = "termuxrun"
 license = "Apache-2.0"
 repository = "https://github.com/albalday/termuxrun"
-description = "Servidor MCP local para ejecutar comandos en Termux"
-version = "0.1.0"
+description = "Local MCP server for executing shell commands in Android Termux"
+version = "1.0.0"
 rust-version = "1.87"
 edition = "2024"
 publish = false

@@ -12,7 +12,7 @@ test:
 dist: test
 	mkdir -p target/dist
 	tar -czf target/dist/$(PACKAGE).tar.gz --transform='s,^,$(PACKAGE)/,' \
-		Cargo.toml Cargo.lock README.md architecture.md Makefile .gitignore \
+		Cargo.toml Cargo.lock README.md README.es.md architecture.md Makefile .gitignore \
 		src tests assets scripts LICENSE
 	cd target/dist && sha256sum $(PACKAGE).tar.gz > $(PACKAGE).tar.gz.sha256
 

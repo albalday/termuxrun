@@ -138,7 +138,7 @@ pub fn home() -> io::Result<PathBuf> {
         .get("HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("HOME inválido"))
+        .ok_or_else(|| io::Error::other("Invalid HOME"))
 }
 pub fn cwd(s: &str) -> io::Result<PathBuf> {
     let p = if let Some(rest) = s.strip_prefix("~/") {
@@ -147,7 +147,7 @@ pub fn cwd(s: &str) -> io::Result<PathBuf> {
         PathBuf::from(s)
     };
     if !p.is_dir() {
-        return Err(io::Error::other(format!("cwd inválido: {s}")));
+        return Err(io::Error::other(format!("Invalid cwd: {s}")));
     }
     p.canonicalize()
 }
@@ -178,7 +178,7 @@ fn resolve(exe: PathBuf, arg: &Path) -> io::Result<PathBuf> {
     paths
         .into_iter()
         .find(|p| p.is_file() && elf(p))
-        .ok_or_else(|| io::Error::other("No se encuentra termuxrun"))?
+        .ok_or_else(|| io::Error::other("Could not locate termuxrun executable"))?
         .canonicalize()
 }
 pub fn executable() -> io::Result<PathBuf> {
@@ -204,7 +204,7 @@ pub fn shell(v: &Vars) -> io::Result<PathBuf> {
                     && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
             })
         })
-        .ok_or_else(|| io::Error::other("Falta bash o sh"))
+        .ok_or_else(|| io::Error::other("bash or sh not found"))
 }
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn raw_exec_command(
@@ -304,7 +304,7 @@ pub fn command(
 }
 pub fn exec(dir: &str, args: &[&str]) -> io::Result<u8> {
     if args.is_empty() {
-        return Err(io::Error::other("Falta el comando"));
+        return Err(io::Error::other("Missing command"));
     }
     let mut extra = Vec::new();
     let line = if args.len() == 1 {

@@ -11,12 +11,16 @@ fn run(args: &[String]) -> io::Result<u8> {
     match words.as_slice() {
         ["--version" | "-V"] => println!("termuxrun {}", env!("CARGO_PKG_VERSION")),
         [] | ["--help" | "-h"] => println!(
-            "termuxrun mcp
-termuxrun install [--target agy|json] [--bashrc] [--force]
-termuxrun uninstall [--target agy]
-termuxrun doctor
-termuxrun exec [--cwd DIR] -- COMMAND [ARG...]
-termuxrun --version | --help"
+            "termuxrun - Local MCP server for running shell commands in Android Termux
+
+Usage:
+  termuxrun mcp                                      Run the MCP stdio server
+  termuxrun install [--target agy|json] [--bashrc] [--force]
+                                                     Install the Antigravity CLI plugin or print JSON config
+  termuxrun uninstall [--target agy]                 Remove the Antigravity CLI plugin
+  termuxrun doctor                                   Check Termux shell, linker, and plugin setup
+  termuxrun exec [--cwd DIR] -- COMMAND [ARG...]     Run a command directly using the Termux environment
+  termuxrun --version | --help                       Print version or this help message"
         ),
         ["mcp"] => mcp::serve()?,
         ["doctor"] => install::doctor()?,
@@ -25,7 +29,7 @@ termuxrun --version | --help"
         ["exec", "--", cmd @ ..] => return env::exec(".", cmd),
         ["exec", "--cwd", cwd, "--", cmd @ ..] => return env::exec(cwd, cmd),
         _ => {
-            eprintln!("Consulta termuxrun --help");
+            eprintln!("Unknown arguments. Run `termuxrun --help` for usage.");
             return Ok(2);
         }
     }
