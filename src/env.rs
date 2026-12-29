@@ -1,6 +1,8 @@
 use std::{
     collections::BTreeMap,
-    env, fs,
+    env,
+    ffi::OsStr,
+    fs,
     io::{self, Read},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
@@ -49,7 +51,12 @@ pub fn prefix() -> Option<String> {
     .then_some(p)
 }
 fn normalize(v: &mut Vars, prefix: Option<&str>) {
-    for k in ["AGY_ZEROCHAT_ACP", "TERMUXRUN_DISABLED"] {
+    for k in [
+        "AGY_ZEROCHAT_ACP",
+        "TERMUXRUN_DISABLED",
+        "TERMUX_EXEC_OPTOUT",
+        "TERMUX_EXEC__PROC_SELF_EXE",
+    ] {
         v.remove(k);
     }
     v.entry("PYTHONUNBUFFERED".into())
@@ -84,7 +91,11 @@ fn normalize(v: &mut Vars, prefix: Option<&str>) {
         if Path::new(&preload).is_file() {
             let old = v.entry("LD_PRELOAD".into()).or_default();
             if !old.split([' ', ':']).any(|s| s == preload) {
-                *old = format!("{preload} {old}").trim_end().into();
+                *old = if old.is_empty() {
+                    preload
+                } else {
+                    format!("{preload}:{old}")
+                };
             }
         }
         let mut libs = vec![lib.clone()];
@@ -148,6 +159,9 @@ fn resolve(exe: PathBuf, arg: &Path) -> io::Result<PathBuf> {
         return Ok(exe);
     }
     let mut paths = vec![];
+    if let Some(self_exe) = env::var_os("TERMUX_EXEC__PROC_SELF_EXE") {
+        paths.push(PathBuf::from(self_exe));
+    }
     if arg.as_os_str().as_encoded_bytes().contains(&b'/') {
         paths.push(arg.to_owned());
     } else {
@@ -192,33 +206,115 @@ pub fn shell(v: &Vars) -> io::Result<PathBuf> {
         })
         .ok_or_else(|| io::Error::other("Falta bash o sh"))
 }
-pub fn command(line: &str, v: Vars) -> io::Result<Command> {
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn raw_exec_command(
+    prog: &Path,
+    args: &[&OsStr],
+    v: &Vars,
+    new_session: bool,
+) -> io::Result<Command> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::process::CommandExt;
+
+    let prog_c = CString::new(prog.as_os_str().as_bytes())?;
+    let args_c: Vec<CString> = args
+        .iter()
+        .map(|a| CString::new(a.as_bytes()))
+        .collect::<Result<_, _>>()?;
+    let env_c: Vec<CString> = v
+        .iter()
+        .map(|(k, val)| CString::new(format!("{k}={val}")))
+        .collect::<Result<_, _>>()?;
+    let mut args_ptrs = vec![0usize; args_c.len() + 1];
+    let mut env_ptrs = vec![0usize; env_c.len() + 1];
+
+    let mut c = Command::new(prog);
+    c.stdin(Stdio::null());
+    // Invocar SYS_execve directamente evita que libtermux-exec.so en el padre
+    // intercepte /system/bin/linker64 como binario de /system y borre LD_PRELOAD.
+    unsafe {
+        c.pre_exec(move || {
+            if new_session && libc::setsid() < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            for (dst, src) in args_ptrs.iter_mut().zip(&args_c) {
+                *dst = src.as_ptr() as usize;
+            }
+            args_ptrs[args_c.len()] = 0;
+            for (dst, src) in env_ptrs.iter_mut().zip(&env_c) {
+                *dst = src.as_ptr() as usize;
+            }
+            env_ptrs[env_c.len()] = 0;
+            libc::syscall(
+                libc::SYS_execve,
+                prog_c.as_ptr(),
+                args_ptrs.as_ptr().cast::<*const libc::c_char>(),
+                env_ptrs.as_ptr().cast::<*const libc::c_char>(),
+            );
+            Err(io::Error::last_os_error())
+        });
+    }
+    Ok(c)
+}
+pub fn command(
+    line: &str,
+    extra_args: &[&OsStr],
+    mut v: Vars,
+    new_session: bool,
+) -> io::Result<Command> {
+    use std::os::unix::process::CommandExt;
+
     let sh = shell(&v)?;
-    let mut c = if let Some(ld) = loader(&sh) {
-        let mut c = Command::new(ld);
-        c.arg(sh);
-        c
-    } else {
-        Command::new(sh)
-    };
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if let Some(ld) = loader(&sh) {
+        v.insert(
+            "TERMUX_EXEC__PROC_SELF_EXE".into(),
+            sh.to_string_lossy().into_owned(),
+        );
+        let mut all_args = Vec::with_capacity(4 + extra_args.len());
+        all_args.extend([
+            sh.as_os_str(),
+            sh.as_os_str(),
+            OsStr::new("-c"),
+            OsStr::new(line),
+        ]);
+        all_args.extend_from_slice(extra_args);
+        return raw_exec_command(&ld, &all_args, &v, new_session);
+    }
+    let mut c = Command::new(sh);
     c.env_clear()
         .envs(v)
         .arg("-c")
         .arg(line)
+        .args(extra_args)
         .stdin(Stdio::null());
+    if new_session {
+        unsafe {
+            c.pre_exec(|| {
+                if libc::setsid() < 0 {
+                    Err(io::Error::last_os_error())
+                } else {
+                    Ok(())
+                }
+            });
+        }
+    }
     Ok(c)
 }
 pub fn exec(dir: &str, args: &[&str]) -> io::Result<u8> {
     if args.is_empty() {
         return Err(io::Error::other("Falta el comando"));
     }
-    let mut c = command(
-        if args.len() == 1 { args[0] } else { r#""$@""# },
-        build_child_env(Vars::new(), false),
-    )?;
-    if args.len() > 1 {
-        c.arg("termuxrun").args(args);
-    }
+    let mut extra = Vec::new();
+    let line = if args.len() == 1 {
+        args[0]
+    } else {
+        extra.push(OsStr::new("termuxrun"));
+        extra.extend(args.iter().map(OsStr::new));
+        r#""$@""#
+    };
+    let mut c = command(line, &extra, build_child_env(Vars::new(), false), false)?;
     let status = c.current_dir(cwd(dir)?).status()?;
     Ok(status
         .code()
@@ -251,5 +347,42 @@ mod tests {
         let exe = env::current_exe().unwrap();
         assert_eq!(resolve("/system/bin/linker64".into(), &exe).unwrap(), exe);
         fs::remove_dir_all(tmp).unwrap();
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn raw_syscall_execve_preserves_env_and_errors() {
+        let sh = shell(&build_child_env(Vars::new(), false)).unwrap();
+        let v = Vars::from([
+            ("LD_PRELOAD".into(), "".into()),
+            ("CUSTOM_CHECK".into(), "intact".into()),
+        ]);
+        let out = raw_exec_command(
+            &sh,
+            &[
+                sh.as_os_str(),
+                OsStr::new("-c"),
+                OsStr::new(r#"printf '%s:%s' "$CUSTOM_CHECK" "$1""#),
+                OsStr::new("s0"),
+                OsStr::new("arg1"),
+            ],
+            &v,
+            true,
+        )
+        .unwrap()
+        .output()
+        .unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.stdout, b"intact:arg1");
+
+        let err = raw_exec_command(
+            Path::new("/nonexistent/termuxrun-linker"),
+            &[OsStr::new("linker")],
+            &v,
+            false,
+        )
+        .unwrap()
+        .output()
+        .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 }

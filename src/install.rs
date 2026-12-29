@@ -179,10 +179,13 @@ pub fn doctor() -> io::Result<()> {
     let result = (|| -> io::Result<_> {
         file.write_all(b"#!/usr/bin/env sh\necho script-ok\n")?;
         drop(file);
-        env::command(r#"echo ok && "$1""#, v)?
-            .arg("doctor")
-            .arg(&path)
-            .output()
+        env::command(
+            r#"echo ok && "$1""#,
+            &[std::ffi::OsStr::new("doctor"), path.as_os_str()],
+            v,
+            false,
+        )?
+        .output()
     })();
     let _ = fs::remove_file(path);
     let out = result?;

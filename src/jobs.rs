@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     io::{self, Read},
-    os::unix::process::{CommandExt, ExitStatusExt},
+    os::unix::process::ExitStatusExt,
     sync::{Arc, Condvar, Mutex},
     thread,
     time::{Duration, Instant},
@@ -208,21 +208,11 @@ impl JobManager {
         if running >= MAX_RUNNING_JOBS {
             return Err(io::Error::other("Límite de 8 trabajos activos"));
         }
-        let mut cmd = env::command(line, env::build_child_env(extra, false))?;
+        let mut cmd = env::command(line, &[], env::build_child_env(extra, false), true)?;
         let (mut reader, writer) = io::pipe()?;
         cmd.current_dir(&dir)
             .stdout(writer.try_clone()?)
             .stderr(writer);
-        // setsid es segura entre fork y exec. El grupo queda aislado del servidor.
-        unsafe {
-            cmd.pre_exec(|| {
-                if libc::setsid() < 0 {
-                    Err(io::Error::last_os_error())
-                } else {
-                    Ok(())
-                }
-            });
-        }
         let mut child = cmd.spawn()?;
         drop(cmd);
         self.next += 1;
