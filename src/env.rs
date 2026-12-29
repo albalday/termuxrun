@@ -58,12 +58,18 @@ fn normalize(v: &mut Vars, prefix: Option<&str>) {
         .get("PATH")
         .into_iter()
         .flat_map(|s| s.split(':'))
+        .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
     if let Some(p) = prefix {
         v.insert("PREFIX".into(), p.into());
         if !v.get("HOME").is_some_and(|s| Path::new(s).is_dir()) {
-            v.insert("HOME".into(), "/data/data/com.termux/files/home".into());
+            let fallback = Path::new(p)
+                .parent()
+                .map(|files| files.join("home"))
+                .and_then(|h| h.into_os_string().into_string().ok())
+                .unwrap_or_else(|| "/data/data/com.termux/files/home".into());
+            v.insert("HOME".into(), fallback);
         }
         if !v.get("TMPDIR").is_some_and(|s| {
             Path::new(s).is_dir()
@@ -225,19 +231,23 @@ mod tests {
     fn simulated_termux() {
         let tmp = env::temp_dir().join(format!("tr-env-{}", std::process::id()));
         fs::create_dir(&tmp).unwrap();
-        for d in ["lib", ".local/bin"] {
-            fs::create_dir_all(tmp.join(d)).unwrap();
+        let usr = tmp.join("usr");
+        let home = tmp.join("home");
+        for d in [usr.join("lib"), home.join(".local/bin")] {
+            fs::create_dir_all(d).unwrap();
         }
-        fs::write(tmp.join("lib/libtermux-exec.so"), b"").unwrap();
-        let p = tmp.to_str().unwrap();
+        fs::write(usr.join("lib/libtermux-exec.so"), b"").unwrap();
+        let p = usr.to_str().unwrap();
+        let h = home.to_str().unwrap();
         let mut v = Vars::from([
-            ("HOME".into(), p.into()),
+            ("PATH".into(), "".into()),
             ("LD_LIBRARY_PATH".into(), "/bad/glibc/lib:/ok".into()),
         ]);
         normalize(&mut v, Some(p));
+        assert_eq!(v["HOME"], h);
         assert_eq!(v["LD_LIBRARY_PATH"], format!("{p}/lib:/ok"));
         assert_eq!(v["LD_PRELOAD"], format!("{p}/lib/libtermux-exec.so"));
-        assert_eq!(v["PATH"], format!("{p}/bin:{p}/.local/bin"));
+        assert_eq!(v["PATH"], format!("{p}/bin:{h}/.local/bin"));
         let exe = env::current_exe().unwrap();
         assert_eq!(resolve("/system/bin/linker64".into(), &exe).unwrap(), exe);
         fs::remove_dir_all(tmp).unwrap();

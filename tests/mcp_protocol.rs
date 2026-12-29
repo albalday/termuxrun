@@ -91,6 +91,18 @@ fn commands() {
         json!({"command":"true","cwd":"/non-existent/termuxrun-test"}),
         true,
     );
+    let r = s.call(
+        "run_command",
+        json!({"command":"true","cwd":cwd,"timeout_seconds":null,"background":null,"env":null}),
+        false,
+    );
+    assert_eq!(r["exit_code"], 0);
+    let list = s.call(
+        "check_command",
+        json!({"job_id":null,"wait_seconds":null,"stop":null,"full_output":null,"pattern":null}),
+        false,
+    );
+    assert!(list["jobs"].is_array());
 }
 #[test]
 fn background_and_stop() {

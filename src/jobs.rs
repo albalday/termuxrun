@@ -285,8 +285,11 @@ impl JobManager {
     }
 }
 pub type Manager = Arc<Mutex<JobManager>>;
+fn opt<'a>(a: &'a Value, k: &str) -> Option<&'a Value> {
+    a.get(k).filter(|v| !v.is_null())
+}
 fn seconds(a: &Value, k: &str, min: f64, default: f64) -> io::Result<Duration> {
-    let n = match a.get(k) {
+    let n = match opt(a, k) {
         None => default,
         Some(v) => v.as_f64().unwrap_or(-1.),
     };
@@ -296,7 +299,7 @@ fn seconds(a: &Value, k: &str, min: f64, default: f64) -> io::Result<Duration> {
     Ok(Duration::from_secs_f64(n))
 }
 fn flag(a: &Value, k: &str) -> io::Result<bool> {
-    match a.get(k) {
+    match opt(a, k) {
         None => Ok(false),
         Some(v) => v
             .as_bool()
@@ -314,7 +317,7 @@ pub fn call(manager: &Manager, name: &str, a: &Value) -> io::Result<Value> {
             let dir = a["cwd"]
                 .as_str()
                 .ok_or_else(|| io::Error::other("Falta cwd"))?;
-            let extra: Vars = match a.get("env") {
+            let extra: Vars = match opt(a, "env") {
                 None => Vars::new(),
                 Some(v) => serde_json::from_value(v.clone())?,
             };
@@ -339,8 +342,14 @@ pub fn call(manager: &Manager, name: &str, a: &Value) -> io::Result<Value> {
             let wait = seconds(a, "wait_seconds", 0., 15.)?;
             let stop = flag(a, "stop")?;
             let full = flag(a, "full_output")?;
+            let pattern = match opt(a, "pattern") {
+                None => "",
+                Some(v) => v
+                    .as_str()
+                    .ok_or_else(|| io::Error::other("pattern debe ser texto"))?,
+            };
             let guard = manager.lock().unwrap();
-            let Some(id) = a.get("job_id") else {
+            let Some(id) = opt(a, "job_id") else {
                 if stop {
                     return Err(io::Error::other("Falta job_id"));
                 }
@@ -361,7 +370,7 @@ pub fn call(manager: &Manager, name: &str, a: &Value) -> io::Result<Value> {
             Ok(j.report(
                 if stop { Duration::ZERO } else { wait },
                 full,
-                a["pattern"].as_str().unwrap_or(""),
+                pattern,
                 "wait_elapsed",
             ))
         }
