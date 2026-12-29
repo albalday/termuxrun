@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "termuxrun": {
+      "command": "__EXECUTABLE__",
+      "args": ["mcp"]
+    }
+  }
+}

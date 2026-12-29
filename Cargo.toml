@@ -1,0 +1,19 @@
+[package]
+name = "termuxrun"
+license = "Apache-2.0"
+repository = "https://github.com/albalday/termuxrun"
+description = "Servidor MCP local para ejecutar comandos en Termux"
+version = "0.1.0"
+rust-version = "1.87"
+edition = "2024"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
