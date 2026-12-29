@@ -16,19 +16,26 @@ varios minutos. Si el móvil tiene poca memoria, usa `-j 1` en la orden de Cargo
 
 ### Desde GitHub
 
-Una vez publicado el repositorio, instala la rama predeterminada con estas órdenes.
+Copia y pega este bloque en Termux para instalar `termuxrun`, las utilidades de
+`termux-api` (como `termux-notification`), crear/actualizar `~/.bashrc` con
+`~/.local/bin` (para `agy`) y `~/.cargo/bin` (para `termuxrun`), y registrar el plugin
+de Antigravity CLI:
 
 ```bash
 pkg update
-pkg install rust git bash termux-exec
+pkg install -y rust git bash termux-exec termux-api
 cargo install --locked --root "$HOME/.cargo" --git https://github.com/albalday/termuxrun.git termuxrun
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+"$HOME/.cargo/bin/termuxrun" install --bashrc
+source "$HOME/.bashrc"
 termuxrun --version
 termuxrun doctor
 ```
 
 Para instalar una versión publicada concreta, añade `--tag v0.1.0` antes del último
 `termuxrun`. El archivo `Cargo.lock` fija las dependencias de cada revisión.
+En Termux de Google Play, `termux-api` usa el soporte integrado en la propia app
+(concede el permiso de notificaciones a Termux en los ajustes de Android si usas
+`termux-notification`).
 [Paquete Rust de Termux](https://github.com/termux/termux-packages/blob/master/packages/rust/build.sh)
 y [opciones de cargo install](https://doc.rust-lang.org/cargo/commands/cargo-install.html).
 
@@ -39,12 +46,13 @@ desde ese directorio. Descomprime en el almacenamiento privado de Termux porque
 el almacenamiento compartido de Android puede impedir ejecutar programas.
 
 ```bash
-pkg install rust bash termux-exec tar gzip coreutils
+pkg install -y rust bash termux-exec termux-api tar gzip coreutils
 sha256sum -c termuxrun-0.1.0.tar.gz.sha256 &&
 tar -xzf termuxrun-0.1.0.tar.gz -C "$HOME" &&
 cd "$HOME/termuxrun-0.1.0" &&
 cargo install --locked --root "$HOME/.cargo" --path .
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+"$HOME/.cargo/bin/termuxrun" install --bashrc
+source "$HOME/.bashrc"
 termuxrun doctor
 ```
 
@@ -53,15 +61,20 @@ obtener las dependencias que falten en la caché.
 
 ## Configuración de Antigravity CLI
 
+Si ya ejecutaste el bloque de instalación anterior, este paso ya está hecho. Para
+reinstalar o actualizar solo el plugin sin recompilar:
+
 ```bash
 termuxrun install --bashrc
 ```
 
 El instalador escribe `plugin.json`, `mcp_config.json` y `rules/AGENTS.md` en
 `~/.gemini/config/plugins/termuxrun/`. Repetirlo actualiza estos tres archivos.
-Con `--bashrc` añade las rutas de usuario a `~/.bashrc` si faltan. Omite la opción
-si gestionas el PATH por tu cuenta. Con otro shell, añade el export de la sección
-anterior a su fichero de inicio.
+Con `--bashrc` crea `~/.bashrc` si no existe y añade
+`export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"` si faltan esas rutas
+(cubre tanto `agy` en `~/.local/bin` como `termuxrun` en `~/.cargo/bin`). Omite la
+opción si gestionas el `PATH` por tu cuenta. Con otro shell, añade ese `export` a su
+fichero de inicio.
 
 Reinicia `agy` fuera de ZeroChat, abre `/mcp` y comprueba que aparecen
 `run_command` y `check_command`. Pide ejecutar `pwd && git --version` en un proyecto.
