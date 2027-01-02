@@ -177,3 +177,5 @@ target. `make android` builds for API 24 and verifies the ELF with `readelf`.
 `termuxrun` is distributed under the [Apache License 2.0](LICENSE).
 It is provided "as is", without warranties of any kind. Sections 7 and 8 of the license
 detail the disclaimer of warranty and limitation of liability.
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/albalday-termuxrun-29cdjf?v=360313c7f0158150e3cf1037281c7dc1)](https://m8ven.ai/mcp/albalday-termuxrun-29cdjf?s=readme)

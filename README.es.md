@@ -179,3 +179,5 @@ La compilación cruzada sigue disponible como opción para desarrolladores con
 `termuxrun` se distribuye bajo la [licencia Apache 2.0](LICENSE).
 Se proporciona sin garantías. Las secciones 7 y 8 detallan la exclusión de
 garantías y los límites de responsabilidad conforme a la legislación aplicable.
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/albalday-termuxrun-29cdjf?v=360313c7f0158150e3cf1037281c7dc1)](https://m8ven.ai/mcp/albalday-termuxrun-29cdjf?s=readme)
